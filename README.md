@@ -28,6 +28,10 @@
 `ctx.sessions`；`dsh.client.inject` 中的 `@deepseek-ai/dsh-client-ui-slots` /
 `@deepseek-ai/dsh-cordis-client-runner` 也仍可用。无需改动运行时代码。
 
+**v0.2.6 适配 DSH 0.2.3-alpha.3**：React 19 运行时与 `@types/react` ~19.3 下
+类型检查、组件测试与构建通过；真实 systemd 抑制测试在缺少 polkit 授权的环境会
+先探测 `sleep:idle` 抑制能力，不可用时整组跳过，不把环境限制误报为插件失败。
+
 **v0.2.4 改用新包名**：上游 `dsh-awake`（npm maintainer `htfc786`）无法由本仓库
 发布，因此 fork 从 **0.2.4** 起改用 **`@seve2us/dsh-awake`**。Cordis 条目 id、
 配置条目 id、设置页 slot id、RPC 路径与 localStorage 键仍保持 `dsh-awake`，

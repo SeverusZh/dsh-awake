@@ -2,6 +2,14 @@
 
 本文件自 0.2.5 起记录本仓库的显著变更；更早版本的说明见 README 的版本注记。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## 0.2.6 - 2026-11-29
+
+### 兼容性
+
+- **DSH 0.2.3-alpha.3**：React 19 类型与运行时声明通过类型检查与组件测试；
+  真实 systemd 抑制测试在缺少 polkit 授权的环境按能力探测跳过。
+- 本机 alpha.3 隔离实例：113 项测试通过、构建通过，`awake.status` RPC 实测可用。
+
 ## 0.2.5 - 2026-10-19
 
 ### 新增
