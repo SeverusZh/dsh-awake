@@ -18,6 +18,10 @@ const isLinux = process.platform === 'linux'
 const hasSystemd = ((): boolean => {
   try {
     execSync('systemd-inhibit --help', { stdio: 'ignore' })
+    execSync('systemd-inhibit --what=sleep:idle --who=dsh-awake-smoke-probe --why=probe --mode=block sleep 0', {
+      stdio: 'ignore',
+      timeout: 5000,
+    })
     return true
   } catch {
     return false

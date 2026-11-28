@@ -16,6 +16,13 @@ const TEST_WHY = 'dsh-awake-vitest-e2e'
 function hasSystemdInhibit(): boolean {
   try {
     execSync('systemd-inhibit --help', { stdio: 'ignore' })
+    // The binary is not enough: polkit may deny the sleep/idle inhibitor
+    // without interactive authentication (common in containers). Probe the
+    // exact lock this mode takes before treating the suite as runnable.
+    execSync('systemd-inhibit --what=sleep:idle --who=dsh-awake-vitest-probe --why=probe --mode=block sleep 0', {
+      stdio: 'ignore',
+      timeout: 5000,
+    })
     return true
   } catch {
     return false
