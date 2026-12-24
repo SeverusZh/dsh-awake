@@ -9,13 +9,15 @@
 import { execSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { AwakeService } from '../src/host/service.js'
-import { registries } from '../src/modes/index.js'
+import { registries, type PlatformRegistry, type WakeMode } from '../src/modes/index.js'
 import type { ConfigEditorService, HostContext, LoggerLike } from '../src/host/context.js'
 
 const silentLogger: LoggerLike = { info: () => {}, warn: () => {}, error: () => {} }
 
 const isLinux = process.platform === 'linux'
-const hasSystemd = ((): boolean => {
+// 真实 systemd-inhibit 冒烟需显式开启；默认测试只用替代电源控制。
+const allowRealPower = process.env.DSH_AWAKE_TEST_REAL_POWER === '1'
+const hasSystemd = !allowRealPower ? false : ((): boolean => {
   try {
     execSync('systemd-inhibit --help', { stdio: 'ignore' })
     execSync('systemd-inhibit --what=sleep:idle --who=dsh-awake-smoke-probe --why=probe --mode=block sleep 0', {
@@ -76,6 +78,54 @@ function makeFakeCtx(initialUser?: Record<string, unknown>): FakeCtx {
   }
 }
 
+
+/**
+ * GNOME 写入路径始终走测试替身：即使开启真实 systemd 门禁，也不调用真实
+ * gsettings set，不改主机电源策略。
+ */
+describe('GNOME 写入路径（隔离替身）', () => {
+  it('select gnome-gsettings 写配置并只启动/停止替身，不触碰真实 gsettings', async () => {
+    let started = 0
+    let stopped = 0
+    let active = false
+    const gnomeStub: WakeMode = {
+      id: 'gnome-gsettings',
+      name: 'GNOME gsettings（测试替身）',
+      description: 'stub gnome mode',
+      default: false,
+      fields: [],
+      isAvailable: () => ({ ok: true }),
+      start: async () => {
+        started += 1
+        active = true
+        return {
+          description: 'stub gnome session',
+          isActive: () => active,
+          stop: async () => {
+            active = false
+            stopped += 1
+          },
+        }
+      },
+    }
+    const registry: PlatformRegistry = {
+      platform: 'linux',
+      order: ['systemd', 'gnome-gsettings'],
+      defaultMode: 'systemd',
+      modes: { systemd: registries.linux.modes.systemd!, 'gnome-gsettings': gnomeStub },
+    }
+    const { ctx, source } = makeFakeCtx()
+    const service = new AwakeService(ctx, source, { registry })
+    const res = await service.select('gnome-gsettings', {})
+    expect(source.mode).toBe('gnome-gsettings')
+    expect(res.status.selected).toBe('gnome-gsettings')
+    expect(res.test).toEqual({ ok: true, description: 'stub gnome session' })
+    expect(started).toBe(1)
+    expect(stopped).toBe(1)
+    expect(active).toBe(false)
+  })
+})
+
 const runOnUsable = isLinux && hasSystemd ? describe : describe.skip
 
 runOnUsable('AwakeService.select 试运行', () => {
@@ -110,19 +160,6 @@ runOnUsable('AwakeService.select 试运行', () => {
     const res = await service.select('systemd', {})
     expect(res.status.active).toBe(true)
     expect(res.test).toBeNull()
-  }, 15000)
-
-  it('方式不可用 → 已保存但 test.ok=false + 原因（与可用性探测一致）', async () => {
-    const { ctx, source } = makeFakeCtx()
-    const service = new AwakeService(ctx, source)
-    const mode = registries.linux.modes['gnome-gsettings']!
-    const probe = mode.isAvailable()
-    const res = await service.select('gnome-gsettings', {})
-    expect(res.status.selected).toBe('gnome-gsettings')
-    expect(res.test?.ok).toBe(probe.ok)
-    if (!probe.ok) {
-      expect(res.test?.reason).toBeTruthy()
-    }
   }, 15000)
 
   it('setAlwaysOn：开启 → 无任务也值守（真实 inhibit）；关闭 → 放锁；不写配置文件', async () => {

@@ -30,7 +30,9 @@ function hasSystemdInhibit(): boolean {
 }
 
 const isLinux = process.platform === 'linux'
-const usable = isLinux && hasSystemdInhibit()
+// 真实 systemd-inhibit 集成测试需显式开启；默认测试只用替代电源控制。
+const allowRealPower = process.env.DSH_AWAKE_TEST_REAL_POWER === '1'
+const usable = allowRealPower && isLinux && hasSystemdInhibit()
 const runOnUsable = usable ? describe : describe.skip
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))

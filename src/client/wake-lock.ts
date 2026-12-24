@@ -6,6 +6,7 @@
  *     不进配置文件（与 2.4 服务端方式完全独立）；
  *   - 有任务在运行且页面可见时持有 `navigator.wakeLock.request('screen')`；
  *   - 页面切到后台时浏览器会自动释放锁，`visibilitychange` 回到前台后自动重取；
+ *   - 同一时刻只允许一个申请在途；条件变化或卸载会让迟到的 sentinel 立即释放；
  *   - 所有状态变化都会通知订阅者。
  *
  * 本管理器不渲染任何 UI：由 client 半在后台驱动（见 index.ts）。
@@ -54,6 +55,9 @@ export class WakeLockManager {
   private taskActive = false
   private sentinel: WakeLockSentinel | null = null
   private requestFailed = false
+  private pending = false
+  private requestSeq = 0
+  private disposed = false
   private readonly listeners = new Set<() => void>()
 
   private readonly supported: boolean
@@ -81,6 +85,7 @@ export class WakeLockManager {
       ? options.isVisible()
       : typeof document === 'undefined' || document.visibilityState === 'visible'
     this.unsubscribeVisibility = this.subscribeVisibility(() => {
+      if (this.disposed) return
       this.visible =
         options.isVisible !== undefined
           ? options.isVisible()
@@ -88,9 +93,7 @@ export class WakeLockManager {
       if (this.visible) {
         this.refresh()
       } else {
-        // 页面隐藏时浏览器会自动释放锁；这里只清空本地引用并通知 UI。
-        this.sentinel = null
-        this.emit()
+        void this.releaseLock()
       }
     })
   }
@@ -107,12 +110,14 @@ export class WakeLockManager {
 
   /** 设置浏览器防休眠开关（来自 localStorage）。 */
   setEnabled(value: boolean): void {
+    if (this.disposed) return
     this.enabled = value
     this.refresh()
   }
 
   /** 任务运行状态变化（来自会话列表的 running 汇总）。 */
   setTaskActive(active: boolean): void {
+    if (this.disposed) return
     this.taskActive = active
     if (!active) {
       void this.releaseLock()
@@ -129,24 +134,41 @@ export class WakeLockManager {
 
   /** 释放所有资源（插件卸载时调用）。 */
   dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
     this.unsubscribeVisibility?.()
     this.unsubscribeVisibility = null
-    void this.releaseLock()
     this.listeners.clear()
+    void this.releaseLock()
   }
 
   /** 按当前条件重新对账锁状态。 */
   private refresh(): void {
+    if (this.disposed) return
     if (!this.supported || !this.enabled || !this.taskActive || !this.visible) {
       void this.releaseLock()
       return
     }
-    if (this.sentinel !== null) return
+    if (this.sentinel !== null || this.pending) return
     this.requestFailed = false
+    const seq = ++this.requestSeq
+    this.pending = true
     void this.request()
       .then((sentinel) => {
-        if (sentinel === null) {
+        if (this.disposed || seq !== this.requestSeq) {
+          if (sentinel !== null && sentinel !== undefined) {
+            void sentinel.release().catch(() => {})
+          }
+          return
+        }
+        this.pending = false
+        if (sentinel === null || sentinel === undefined) {
           this.requestFailed = true
+          this.emit()
+          return
+        }
+        if (!this.supported || !this.enabled || !this.taskActive || !this.visible) {
+          void sentinel.release().catch(() => {})
           this.emit()
           return
         }
@@ -158,12 +180,16 @@ export class WakeLockManager {
         this.emit()
       })
       .catch(() => {
+        if (this.disposed || seq !== this.requestSeq) return
+        this.pending = false
         this.requestFailed = true
         this.emit()
       })
   }
 
   private async releaseLock(): Promise<void> {
+    this.requestSeq += 1
+    this.pending = false
     const sentinel = this.sentinel
     this.sentinel = null
     if (sentinel !== null) {
