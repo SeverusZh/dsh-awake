@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import * as plugin from '../src/index.js'
 import { RPC_ROUTE_PATH } from '../src/shared/constants.js'
-import type { ConnectionFetchRoute } from '../src/host/context.js'
+import type { ConnectionFetchRoute, HostContext } from '../src/host/context.js'
+import { AwakeService } from '../src/host/service.js'
+import type { PlatformRegistry, WakeMode } from '../src/modes/index.js'
 
 const wait = (ms = 30): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -78,5 +80,76 @@ describe('host 半真实 Cordis 挂载（mode=off）', () => {
 
     await fiber.dispose()
     await fiber.dispose()
+  })
+})
+
+describe('host 半真实 Cordis 卸载与重新挂载', () => {
+  it('session/event 卸载后不再响应，重新挂载后只触发一次', async () => {
+    const ctx = new Context()
+    let starts = 0
+    let stops = 0
+    let active = false
+    const mode: WakeMode = {
+      id: 'systemd',
+      name: 'systemd',
+      description: 'fake systemd',
+      default: true,
+      fields: [],
+      isAvailable: () => ({ ok: true }),
+      start: async () => {
+        starts += 1
+        active = true
+        return {
+          description: 'fake session',
+          isActive: () => active,
+          stop: async () => {
+            active = false
+            stops += 1
+          },
+        }
+      },
+    }
+    const registry: PlatformRegistry = {
+      platform: 'linux',
+      order: ['systemd'],
+      defaultMode: 'systemd',
+      modes: { systemd: mode },
+    }
+    const config = { version: 2, platform: 'linux', mode: 'systemd', config: {} }
+    const createPlugin = () => ({
+      name: 'awake-reload-test',
+      inject: [] as string[],
+      apply(pluginCtx: Context): void {
+        new AwakeService(pluginCtx as unknown as HostContext, config, { registry })
+      },
+    })
+
+    const first = await ctx.plugin(createPlugin())
+    await wait()
+    ctx.emit('session/event', {}, { type: 'turn/start' })
+    await wait()
+    expect(starts).toBe(1)
+    expect(active).toBe(true)
+    ctx.emit('session/event', {}, { type: 'turn/end' })
+    await wait()
+    expect(active).toBe(false)
+    expect(stops).toBe(1)
+    await first.dispose()
+
+    ctx.emit('session/event', {}, { type: 'turn/start' })
+    await wait()
+    expect(starts).toBe(1)
+
+    const second = await ctx.plugin(createPlugin())
+    await wait()
+    ctx.emit('session/event', {}, { type: 'turn/start' })
+    await wait()
+    expect(starts).toBe(2)
+    expect(active).toBe(true)
+    ctx.emit('session/event', {}, { type: 'turn/end' })
+    await wait()
+    expect(active).toBe(false)
+    expect(stops).toBe(2)
+    await second.dispose()
   })
 })

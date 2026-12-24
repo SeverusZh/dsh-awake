@@ -63,20 +63,28 @@ try {
   const sensitive = files.filter((file) => sensitivePattern.test(file))
   if (sensitive.length > 0) throw new Error(`sensitive-looking package entries: ${sensitive.join(', ')}`)
 
-  const packageJson = JSON.parse(
-    spawnSync('tar', ['-xOzf', tgz, 'package/package.json'], { encoding: 'utf8', timeout: 60_000, maxBuffer: 4 * 1024 * 1024 }).stdout,
-  )
+  const readArchiveFile = (member) => {
+    const result = spawnSync('tar', ['-xOzf', tgz, `package/${member}`], {
+      encoding: 'utf8',
+      timeout: 60_000,
+      maxBuffer: 16 * 1024 * 1024,
+    })
+    if (result.error !== undefined) throw result.error
+    if (result.status !== 0) throw new Error(`tar extract package/${member} failed: ${result.stderr}`)
+    return result.stdout
+  }
+  const packageJson = JSON.parse(readArchiveFile('package.json'))
   if (packageJson.name !== manifest.name || packageJson.version !== manifest.version) {
     throw new Error(`packed identity ${packageJson.name}@${packageJson.version} != repo ${manifest.name}@${manifest.version}`)
   }
   if (!packageJson.files?.includes('lib')) throw new Error('package.json files missing lib')
 
-  const client = readFileSync(join(repoRoot, 'lib', 'client.js'), 'utf8')
-  const host = readFileSync(join(repoRoot, 'lib', 'index.js'), 'utf8')
+  const client = readArchiveFile('lib/client.js')
+  const host = readArchiveFile('lib/index.js')
   const clientRequires = [...new Set([...client.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1]))]
   const unexpectedRequires = clientRequires.filter((name) => !['react', 'react/jsx-runtime', 'react/jsx-dev-runtime'].includes(name))
   if (unexpectedRequires.length > 0) throw new Error(`unexpected client externals: ${unexpectedRequires.join(', ')}`)
-  if (!client.includes('__ModuleLoader__.load') || !client.includes(manifest.name)) throw new Error('client bundle registration malformed')
+  if (!client.includes('__ModuleLoader__.load') || !client.includes(packageJson.name)) throw new Error('client bundle registration malformed')
   if (/from "(?!node:)/.test(host)) throw new Error('host bundle imports non-builtin module')
   if (/require\("react/.test(client) === false) throw new Error('client bundle lost React external')
 

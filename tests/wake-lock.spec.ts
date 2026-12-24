@@ -240,6 +240,75 @@ describe('WakeLockManager', () => {
     manager.setEnabled(true)
     expect(request).toHaveBeenCalledTimes(1)
   })
+
+  it('两代申请乱序：第 2 代先完成，第 1 代迟到释放且不覆盖当前锁', async () => {
+    const resolves: Array<(sentinel: WakeLockSentinel | null) => void> = []
+    const request = vi.fn(() => new Promise<WakeLockSentinel | null>((resolve) => { resolves.push(resolve) }))
+    const manager = new WakeLockManager({
+      isSupported: () => true,
+      request,
+      isVisible: () => true,
+      subscribeVisibility: () => () => {},
+    })
+    const gen1 = makeSentinel()
+    const gen2 = makeSentinel()
+    manager.setTaskActive(true)
+    expect(request).toHaveBeenCalledTimes(1)
+    manager.setTaskActive(false)
+    manager.setTaskActive(true)
+    expect(request).toHaveBeenCalledTimes(2)
+
+    resolves[1]?.(gen2.sentinel)
+    await flush()
+    expect(manager.state).toBe('holding')
+    expect(gen2.release).not.toHaveBeenCalled()
+
+    resolves[0]?.(gen1.sentinel)
+    await flush()
+    expect(gen1.release).toHaveBeenCalledTimes(1)
+    expect(gen2.release).not.toHaveBeenCalled()
+    expect(manager.state).toBe('holding')
+
+    manager.setTaskActive(false)
+    await flush()
+    expect(gen2.release).toHaveBeenCalledTimes(1)
+    expect(gen1.release).toHaveBeenCalledTimes(1)
+    expect(manager.state).toBe('idle')
+  })
+
+  it('两代申请乱序：第 1 代先完成立即释放，第 2 代后完成持有', async () => {
+    const resolves: Array<(sentinel: WakeLockSentinel | null) => void> = []
+    const request = vi.fn(() => new Promise<WakeLockSentinel | null>((resolve) => { resolves.push(resolve) }))
+    const manager = new WakeLockManager({
+      isSupported: () => true,
+      request,
+      isVisible: () => true,
+      subscribeVisibility: () => () => {},
+    })
+    const gen1 = makeSentinel()
+    const gen2 = makeSentinel()
+    manager.setTaskActive(true)
+    expect(request).toHaveBeenCalledTimes(1)
+    manager.setTaskActive(false)
+    manager.setTaskActive(true)
+    expect(request).toHaveBeenCalledTimes(2)
+
+    resolves[0]?.(gen1.sentinel)
+    await flush()
+    expect(gen1.release).toHaveBeenCalledTimes(1)
+    expect(manager.state).not.toBe('holding')
+
+    resolves[1]?.(gen2.sentinel)
+    await flush()
+    expect(manager.state).toBe('holding')
+    expect(gen2.release).not.toHaveBeenCalled()
+
+    manager.setTaskActive(false)
+    await flush()
+    expect(gen2.release).toHaveBeenCalledTimes(1)
+    expect(gen1.release).toHaveBeenCalledTimes(1)
+    expect(manager.state).toBe('idle')
+  })
 })
 
 /** 可控 fake sentinel。 */

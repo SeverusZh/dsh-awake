@@ -37,8 +37,24 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm run build
+      - name: Pack
+        id: pack
+        run: |
+          TGZ_DIR="$RUNNER_TEMP/dsh-awake-package"
+          rm -rf "$TGZ_DIR"
+          mkdir -p "$TGZ_DIR"
+          npm pack --pack-destination "$TGZ_DIR" > /dev/null
+          TGZ=$(find "$TGZ_DIR" -maxdepth 1 -type f -name '*.tgz')
+          test -n "$TGZ"
+          echo "tgz=$TGZ" >> "$GITHUB_OUTPUT"
       - name: Verify package contents
-        run: node scripts/verify-package.mjs
+        env:
+          TGZ: ${{ steps.pack.outputs.tgz }}
+        run: node scripts/verify-package.mjs --tgz "$TGZ"
+      - name: Verify client factory
+        env:
+          TGZ: ${{ steps.pack.outputs.tgz }}
+        run: node scripts/verify-client-factory.mjs --tgz "$TGZ"
 
   compat:
     name: verify host ${{ matrix.dsh }}
@@ -63,5 +79,17 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm run build
+      - name: Pack
+        id: pack
+        run: |
+          TGZ_DIR="$RUNNER_TEMP/dsh-awake-package"
+          rm -rf "$TGZ_DIR"
+          mkdir -p "$TGZ_DIR"
+          npm pack --pack-destination "$TGZ_DIR" > /dev/null
+          TGZ=$(find "$TGZ_DIR" -maxdepth 1 -type f -name '*.tgz')
+          test -n "$TGZ"
+          echo "tgz=$TGZ" >> "$GITHUB_OUTPUT"
       - name: Verify against real DSH ${{ matrix.dsh }}
-        run: node scripts/verify-host.mjs --dsh-version ${{ matrix.dsh }}
+        env:
+          TGZ: ${{ steps.pack.outputs.tgz }}
+        run: node scripts/verify-host.mjs --dsh-version ${{ matrix.dsh }} --tgz "$TGZ"
