@@ -2,6 +2,23 @@
 
 本文件自 0.2.5 起记录本仓库的显著变更；更早版本的说明见 README 的版本注记。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## 0.2.7 - 2026-12-24
+
+### 兼容性
+
+- **DSH 0.4.0-alpha.1**：目标为 npm 已发布的 `@deepseek-ai/dsh@0.4.0-alpha.1`（上游 tag `dsh-v0.4.0-alpha.1` `e018ed8b99ec`）；`0.4.0` 正式版尚未发布，本版不宣称兼容正式版。
+- **DSH 0.3.0-rc.4**：回归验证安装、加载、设置页数据面与卸载。
+- 在真实宿主核对 Cordis 4.2.2-alpha.3（关联服务键 `:`、事件选项对象）、schemastery 3.20.2-alpha.3、React/DOM 19.3.1；`engines.dsh` 保持 `>=0.1.7-rc.2`，`engines.node` 保持 `>=20`，不抬高旧宿主最低限，未改动依赖版本与锁文件策略。
+- `dsh.client.inject` 仍为包级加载顺序信息，客户端 DI 依赖 `inject = ['slots', 'sessions', 'locale']`。
+
+### 修复
+
+- **浏览器 Wake Lock 生命周期**：申请在途时去重；任务结束、页面隐藏、配置关闭或插件卸载时取消在途申请并释放迟到的 sentinel；卸载后不再通知或续订。
+
+### 测试与工程化
+
+- 新增替代电源控制的 `AwakeService` 测试与真实 Cordis 挂载测试，默认测试不调用真实电源命令；真实 `systemd-inhibit` 集成测试由 `DSH_AWAKE_TEST_REAL_POWER=1` 显式开启，CI 与发布测试通过该环境变量保留原覆盖。
+
 ## 0.2.6 - 2026-11-29
 
 ### 兼容性

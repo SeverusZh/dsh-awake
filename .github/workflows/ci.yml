@@ -25,13 +25,43 @@ jobs:
           version: '10'
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '26.13.1'
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Typecheck
         run: pnpm run typecheck
       - name: Test
+        env:
+          DSH_AWAKE_TEST_REAL_POWER: '1'
         run: pnpm test
       - name: Build
         run: pnpm run build
+      - name: Verify package contents
+        run: node scripts/verify-package.mjs
+
+  compat:
+    name: verify host ${{ matrix.dsh }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh:
+          - 0.4.0-alpha.1
+          - 0.3.0-rc.4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.13.1'
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm run build
+      - name: Verify against real DSH ${{ matrix.dsh }}
+        run: node scripts/verify-host.mjs --dsh-version ${{ matrix.dsh }}

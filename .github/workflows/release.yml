@@ -23,7 +23,7 @@ jobs:
           version: '10'
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: '26.13.1'
           registry-url: https://registry.npmjs.org
           cache: pnpm
       - name: Install dependencies
@@ -31,9 +31,13 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
       - name: Test
+        env:
+          DSH_AWAKE_TEST_REAL_POWER: '1'
         run: pnpm test
       - name: Build
         run: pnpm run build
+      - name: Verify package contents
+        run: node scripts/verify-package.mjs
       - name: Verify tag matches package version
         run: |
           node -e "const v=require('./package.json').version; const tag=process.env.GITHUB_REF_NAME.replace(/^v/,''); if(v!==tag){console.error('tag '+tag+' does not match package version '+v);process.exit(1)}"

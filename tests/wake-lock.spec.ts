@@ -136,7 +136,124 @@ describe('WakeLockManager', () => {
     manager.dispose()
     expect(sentinel.release).toHaveBeenCalled()
   })
+
+  it('申请在途时重复刷新不重复申请', async () => {
+    let resolveRequest!: (sentinel: WakeLockSentinel | null) => void
+    const request = vi.fn(() => new Promise<WakeLockSentinel | null>((resolve) => { resolveRequest = resolve }))
+    const { sentinel } = makeSentinel()
+    const manager = new WakeLockManager({
+      isSupported: () => true,
+      request,
+      isVisible: () => true,
+      subscribeVisibility: () => () => {},
+    })
+    manager.setTaskActive(true)
+    manager.setTaskActive(true)
+    manager.setEnabled(true)
+    expect(request).toHaveBeenCalledTimes(1)
+    resolveRequest(sentinel)
+    await flush()
+    expect(manager.state).toBe('holding')
+  })
+
+  it('任务在申请在途时结束 → 迟到 sentinel 立即释放', async () => {
+    let resolveRequest!: (sentinel: WakeLockSentinel | null) => void
+    const request = vi.fn(() => new Promise<WakeLockSentinel | null>((resolve) => { resolveRequest = resolve }))
+    const { sentinel, release } = makeSentinel()
+    const manager = new WakeLockManager({
+      isSupported: () => true,
+      request,
+      isVisible: () => true,
+      subscribeVisibility: () => () => {},
+    })
+    manager.setTaskActive(true)
+    manager.setTaskActive(false)
+    resolveRequest(sentinel)
+    await flush()
+    expect(release).toHaveBeenCalled()
+    expect(manager.state).toBe('idle')
+  })
+
+  it('页面隐藏时在途申请迟到 sentinel 释放且保持 hidden', async () => {
+    let visibilityListener = (): void => {}
+    let visible = true
+    let resolveRequest!: (sentinel: WakeLockSentinel | null) => void
+    const request = vi.fn(() => new Promise<WakeLockSentinel | null>((resolve) => { resolveRequest = resolve }))
+    const { sentinel, release } = makeSentinel()
+    const manager = new WakeLockManager({
+      isSupported: () => true,
+      request,
+      isVisible: () => visible,
+      subscribeVisibility: (listener) => {
+        visibilityListener = listener
+        return () => {}
+      },
+    })
+    manager.setTaskActive(true)
+    visible = false
+    visibilityListener()
+    resolveRequest(sentinel)
+    await flush()
+    expect(release).toHaveBeenCalled()
+    expect(manager.state).toBe('hidden')
+  })
+
+  it('申请在途中任务结束后的失败不变成 request-error', async () => {
+    let rejectRequest!: (error: Error) => void
+    const request = vi.fn(() => new Promise<WakeLockSentinel | null>((_resolve, reject) => { rejectRequest = reject }))
+    const manager = new WakeLockManager({
+      isSupported: () => true,
+      request,
+      isVisible: () => true,
+      subscribeVisibility: () => () => {},
+    })
+    manager.setTaskActive(true)
+    manager.setTaskActive(false)
+    rejectRequest(new Error('aborted'))
+    await flush()
+    expect(manager.state).toBe('idle')
+  })
+
+  it('卸载时申请在途 → 迟到 sentinel 释放且不再通知或续订', async () => {
+    let resolveRequest!: (sentinel: WakeLockSentinel | null) => void
+    const request = vi.fn(() => new Promise<WakeLockSentinel | null>((resolve) => { resolveRequest = resolve }))
+    const { sentinel, release } = makeSentinel()
+    let unsubscribed = false
+    const manager = new WakeLockManager({
+      isSupported: () => true,
+      request,
+      isVisible: () => true,
+      subscribeVisibility: () => () => { unsubscribed = true },
+    })
+    const listener = vi.fn()
+    manager.subscribe(listener)
+    manager.setTaskActive(true)
+    manager.dispose()
+    expect(unsubscribed).toBe(true)
+    listener.mockClear()
+    resolveRequest(sentinel)
+    await flush()
+    expect(release).toHaveBeenCalled()
+    expect(listener).not.toHaveBeenCalled()
+    expect(manager.state).not.toBe('holding')
+    manager.setTaskActive(true)
+    manager.setEnabled(true)
+    expect(request).toHaveBeenCalledTimes(1)
+  })
 })
+
+/** 可控 fake sentinel。 */
+function makeSentinel(): { sentinel: WakeLockSentinel; release: ReturnType<typeof vi.fn> } {
+  const release = vi.fn(async () => {})
+  const sentinel = {
+    released: false,
+    release,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    type: 'screen',
+  } as unknown as WakeLockSentinel
+  return { sentinel, release }
+}
 
 /** 排空 promise 链的微任务（request → then → catch 需要多个 tick）。 */
 function flush(): Promise<void> {

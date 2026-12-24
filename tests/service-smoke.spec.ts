@@ -15,7 +15,9 @@ import type { ConfigEditorService, HostContext, LoggerLike } from '../src/host/c
 const silentLogger: LoggerLike = { info: () => {}, warn: () => {}, error: () => {} }
 
 const isLinux = process.platform === 'linux'
-const hasSystemd = ((): boolean => {
+// 真实 systemd-inhibit 冒烟需显式开启；默认测试只用替代电源控制。
+const allowRealPower = process.env.DSH_AWAKE_TEST_REAL_POWER === '1'
+const hasSystemd = !allowRealPower ? false : ((): boolean => {
   try {
     execSync('systemd-inhibit --help', { stdio: 'ignore' })
     execSync('systemd-inhibit --what=sleep:idle --who=dsh-awake-smoke-probe --why=probe --mode=block sleep 0', {

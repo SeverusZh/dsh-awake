@@ -33,9 +33,9 @@ export class AwakeService {
   /** 常开防休眠：纯内存状态（不写配置文件，宿主重启即失效，设置页每次用时再开）。 */
   private alwaysOn = false
 
-  constructor(ctx: HostContext, config: ResolvedConfig = {}) {
+  constructor(ctx: HostContext, config: ResolvedConfig = {}, options: { readonly registry?: PlatformRegistry } = {}) {
     const platform = detectPlatform()
-    this.registry = registryFor(platform)
+    this.registry = options.registry ?? registryFor(platform)
     // 桌面端环境识别（官方兼容模式）：desktopProfiles / desktopPnpm 只在
     // DSH Desktop（Electron）里存在；更新/重启在此环境关闭。
     this.desktop =
@@ -147,8 +147,7 @@ export class AwakeService {
     const writer = this.settings.writer
     if (writer === null) throw new Error('配置写入不可用（configEditor 缺席，只读）')
     if (mode !== 'off') {
-      const registry = registryFor(platform)
-      const target = registry?.modes[mode]
+      const target = this.registry?.modes[mode]
       if (target === undefined) throw new Error(`方式 ${mode} 在当前平台不可用`)
       const normalized = normalizeConfig(target.fields, config)
       await writer({ version: CONFIG_VERSION, platform, mode, config: normalized })
@@ -172,7 +171,7 @@ export class AwakeService {
     if (platform === 'unsupported' || mode === 'off') return null
     // 有任务运行：对账已真实拿锁，无需（也不应）再试运行。
     if (this.coordinator.openTurnCount > 0) return null
-    const target = registryFor(platform)?.modes[mode]
+    const target = this.registry?.modes[mode]
     if (target === undefined) return null
 
     const probe = target.isAvailable()
