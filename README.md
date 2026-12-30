@@ -1,4 +1,4 @@
-# @seve2us/dsh-awake 守夜人 v0.2.7
+# @seve2us/dsh-awake 守夜人 v0.2.8-beta.0
 
 > DeepSeek Harness 插件：在 **agent 任务执行期间阻止操作系统休眠**，任务结束
 > （含出错、中断、取消）后恢复允许休眠。跨平台：**Windows / Linux / macOS**。
@@ -39,6 +39,8 @@
 `connection.fetch.register` 与 `session/event` 均按 0.4 实现核对可用；浏览器 Wake Lock
 补齐申请在途时的并发去重、迟到锁释放与卸载清理。测试默认使用替代电源控制。
 
+**v0.2.8-beta.0 适配 DSH 0.4.0-rc.2**：目标宿主为 npm 已发布的 `@deepseek-ai/dsh@0.4.0-rc.2`（上游 tag `dsh-v0.4.0-rc.2` `29eacede`）。本版为预发布 beta，通过 tag `v0.2.8-beta.0` 发布至 npm `beta` 通道并创建 GitHub prerelease；发布后可用 `dsh plugin --profile web add @seve2us/dsh-awake@beta` 或 `@seve2us/dsh-awake@0.2.8-beta.0` 安装。`release.yml` 在 `v*` tag 去掉前缀 `v` 后与 `package.json` 版本做原始字符串全等比较，并严格拒绝前导零、rc 等其他版本格式；正式版才进 npm `latest` 与非 prerelease Release。`engines.dsh` 仍为 `>=0.1.7-rc.2`，兼容矩阵新增 `0.4.0-rc.2`，保留原有基线。运行时代码未改动，0.4.0-rc.2 与 0.3.0-rc.4 均完成真实隔离宿主验证。
+
 **v0.2.4 改用新包名**：上游 `dsh-awake`（npm maintainer `htfc786`）无法由本仓库
 发布，因此 fork 从 **0.2.4** 起改用 **`@seve2us/dsh-awake`**。Cordis 条目 id、
 配置条目 id、设置页 slot id、RPC 路径与 localStorage 键仍保持 `dsh-awake`，
@@ -51,13 +53,13 @@
 ## 兼容性
 
 - **支持 DSH `0.1.7-rc.2` / `0.2.1-rc.1` / `0.2.1-rc.2` / `0.2.3-alpha.3` /
-  `0.3.0-rc.4` / `0.4.0-alpha.1`**。0.2.1-rc.1 上通过 typecheck、构建与 120/123 项
+  `0.3.0-rc.4` / `0.4.0-alpha.1` / `0.4.0-rc.2`**。0.2.1-rc.1 上通过 typecheck、构建与 120/123 项
   测试；其余 3 项是 `systemd-inhibit` 真实集成用例，在当前 WSL 环境因
   systemd-inhibit 未登记 inhibitor 而失败，与 0.2.1 无关。0.2.1-rc.2 上通过兼容门禁。
-  0.4 适配的精确目标是 npm 已发布的 **`@deepseek-ai/dsh@0.4.0-alpha.1`**（对应上游
-  tag `dsh-v0.4.0-alpha.1` `e018ed8b99ec`，**不是**尚未发布的 `0.4.0` 正式版）；
-  `0.3.0-rc.4` 做回归。
-- **宿主 Node 要求**：DSH 0.4.0-alpha.1 与 0.3.0-rc.4 的宿主要求
+  `0.4.0-rc.2` 适配的精确目标是 npm 已发布的 **`@deepseek-ai/dsh@0.4.0-rc.2`**（对应上游
+  tag `dsh-v0.4.0-rc.2` `29eacede`）；此前 `0.4.0-alpha.1` 与 `0.3.0-rc.4` 保留为基线与回归。
+  `0.4.0` 正式版尚未发布，本版不宣称兼容正式版。
+- **宿主 Node 要求**：DSH 0.4.0-rc.2 / 0.4.0-alpha.1 与 0.3.0-rc.4 的宿主要求
   `^24.22.3 || >=26.13.1`，验证使用 Node `26.13.1`；本插件自身 `engines.node` 与
   `dsh.compatibility.node` 仍保留 `>=20`，不抬高旧宿主用户的最低 Node 要求。
 - **client inject 与 DI 的区别**：`dsh.client.inject` 只是包级加载顺序信息，
@@ -96,6 +98,11 @@ Cordis 条目 id 仍为 `dsh-awake`，所以 profile 的 `cordis.patch.yml` 里�
 ```sh
 # 1. 安装到目标 profile（例如 web）
 dsh plugin --profile web add @seve2us/dsh-awake
+
+# 安装预发布 beta（0.2.8-beta.0 通过 v0.2.8-beta.0 tag 发布后可用）
+dsh plugin --profile web add @seve2us/dsh-awake@beta
+# 或指定精确预发布版本
+dsh plugin --profile web add @seve2us/dsh-awake@0.2.8-beta.0
 
 # 2. 把仓库根目录的 cordis.patch.yml 里的 `- insert:` 段追加到
 #    $DSH_HOME/profiles/web/cordis.patch.yml
@@ -198,7 +205,7 @@ pnpm build       # host → lib/index.js（ESM）；client → lib/client.js（M
 # 默认只用替代电源控制；CI 显式设 DSH_AWAKE_TEST_REAL_POWER=1 保留原 systemd 覆盖：
 DSH_AWAKE_TEST_REAL_POWER=1 pnpm test
 node scripts/verify-package.mjs   # 打包并检查内容白名单与产物
-node scripts/verify-host.mjs --dsh-version 0.4.0-alpha.1  # 隔离真实宿主安装/加载/卸载
+node scripts/verify-host.mjs --dsh-version 0.4.0-rc.2  # 隔离真实宿主安装/加载/卸载
 ```
 
 工程化对齐 dsh-win-mgr：`tsconfig.{base,host,client}.json` + `tsdown.{host,client}.config.ts`
@@ -248,9 +255,13 @@ host 半用 `connection.fetch.register` 注册这条 /api 共享通道的**精�
 ## Compatibility (English)
 
 - Supported DSH releases: `0.1.7-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.3-alpha.3`,
-  `0.3.0-rc.4`, and the published `0.4.0-alpha.1` (upstream tag
-  `dsh-v0.4.0-alpha.1`, `e018ed8b99ec`). The unreleased `0.4.0` final is not claimed.
-- DSH 0.4.0-alpha.1 and 0.3.0-rc.4 hosts require Node `^24.22.3 || >=26.13.1`; this
+  `0.3.0-rc.4`, `0.4.0-alpha.1`, and `0.4.0-rc.2` (upstream tag `dsh-v0.4.0-rc.2`,
+  `29eacede`). The unreleased `0.4.0` final is not claimed.
+- When released from tag `v0.2.8-beta.0`, this prerelease publishes to the npm `beta`
+  dist-tag with a GitHub prerelease; only `X.Y.Z` versions publish to npm `latest`.
+  Install the beta with `dsh plugin --profile web add @seve2us/dsh-awake@beta` (or
+  `@seve2us/dsh-awake@0.2.8-beta.0`).
+- DSH 0.4.0-rc.2, 0.4.0-alpha.1 and 0.3.0-rc.4 hosts require Node `^24.22.3 || >=26.13.1`; this
   release was verified on Node `26.13.1`. The plugin's own `engines.node` remains
   `>=20` and `engines.dsh` remains `>=0.1.7-rc.2` to keep older hosts supported.
 - `dsh.client.inject` is package-level load ordering, not Cordis service DI; the client
