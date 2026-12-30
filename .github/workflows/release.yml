@@ -26,6 +26,29 @@ jobs:
           node-version: '26.13.1'
           registry-url: https://registry.npmjs.org
           cache: pnpm
+      - name: Verify tag matches package version
+        run: |
+          node -e "const v=require('./package.json').version; const tag=process.env.GITHUB_REF_NAME.replace(/^v/,''); if(v!==tag){console.error('tag '+tag+' does not match package version '+v);process.exit(1)}"
+      - name: Determine release channel
+        id: channel
+        run: |
+          node - <<'NODE' >> "$GITHUB_OUTPUT"
+          const fs = require('node:fs')
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+          const version = pkg.version
+          let channel
+          if (/^\d+\.\d+\.\d+$/.test(version)) {
+            channel = 'latest'
+          } else if (/^\d+\.\d+\.\d+-beta\.\d+$/.test(version)) {
+            channel = 'beta'
+          } else {
+            console.error(`unsupported release version ${version}; expected X.Y.Z or X.Y.Z-beta.N`)
+            process.exit(1)
+          }
+          console.log(`channel=${channel}`)
+          console.log(`name=${pkg.name}`)
+          console.log(`version=${version}`)
+          NODE
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Typecheck
@@ -36,9 +59,6 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm run build
-      - name: Verify tag matches package version
-        run: |
-          node -e "const v=require('./package.json').version; const tag=process.env.GITHUB_REF_NAME.replace(/^v/,''); if(v!==tag){console.error('tag '+tag+' does not match package version '+v);process.exit(1)}"
       - name: Pack
         id: pack
         run: |
@@ -61,11 +81,14 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           TGZ: ${{ steps.pack.outputs.tgz }}
+          CHANNEL: ${{ steps.channel.outputs.channel }}
+          NAME: ${{ steps.channel.outputs.name }}
+          VERSION: ${{ steps.channel.outputs.version }}
         run: |
-          NAME=$(node -p "require('./package.json').name")
-          VERSION=$(node -p "require('./package.json').version")
           if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
             echo "$NAME@$VERSION already published; skipping"
+          elif [ "$CHANNEL" = "beta" ]; then
+            npm publish "$TGZ" --access public --tag beta
           else
             npm publish "$TGZ" --access public
           fi
@@ -73,9 +96,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TGZ: ${{ steps.pack.outputs.tgz }}
+          CHANNEL: ${{ steps.channel.outputs.channel }}
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             echo "release $GITHUB_REF_NAME already exists; skipping"
+          elif [ "$CHANNEL" = "beta" ]; then
+            gh release create "$GITHUB_REF_NAME" "$TGZ" --generate-notes --title "$GITHUB_REF_NAME" --prerelease
           else
             gh release create "$GITHUB_REF_NAME" "$TGZ" --generate-notes --title "$GITHUB_REF_NAME"
           fi

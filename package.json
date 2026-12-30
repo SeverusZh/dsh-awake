@@ -1,6 +1,6 @@
 {
   "name": "@seve2us/dsh-awake",
-  "version": "0.2.7",
+  "version": "0.2.8-beta.0",
   "description": "DeepSeek Harness 防休眠插件（守夜人）：agent 任务执行期间阻止操作系统休眠，任务结束后恢复；方式子系统（systemd-inhibit / GNOME gsettings / caffeinate / pmset / PowerShell / powercfg）+ 浏览器 Wake Lock + 一键更新",
   "keywords": [
     "deepseek-harness",
@@ -59,7 +59,8 @@
         "0.2.1-rc.2": "compatible",
         "0.2.3-alpha.3": "compatible",
         "0.3.0-rc.4": "compatible",
-        "0.4.0-alpha.1": "compatible"
+        "0.4.0-alpha.1": "compatible",
+        "0.4.0-rc.2": "compatible"
       },
       "node": ">=20"
     }
@@ -92,6 +93,7 @@
     "jsdom": "^29.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "semver": "^7.8.6",
     "tsdown": "^0.22.14",
     "typescript": "^6.0.3",
     "vitest": "^4.1.0"

@@ -2,6 +2,19 @@
 
 本文件自 0.2.5 起记录本仓库的显著变更；更早版本的说明见 README 的版本注记。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
+## 0.2.8-beta.0 - 2026-12-30
+
+### 兼容性
+
+- **DSH 0.4.0-rc.2**：目标为 npm 已发布的 `@deepseek-ai/dsh@0.4.0-rc.2`（上游 tag `dsh-v0.4.0-rc.2` `29eacede`）；兼容矩阵新增 `0.4.0-rc.2`，保留 `0.4.0-alpha.1` 与 `0.3.0-rc.4` 基线。
+- `engines.dsh` 保持 `>=0.1.7-rc.2`，按宿主 `includePrerelease` 规则判定接受 `0.4.0-rc.2`；`engines.node` 与 `dsh.compatibility.node` 保持 `>=20`。运行时代码未改动。
+- 在隔离 `DSH_HOME` 中安装真实 `@deepseek-ai/dsh@0.4.0-rc.2` 与 `0.3.0-rc.4` 宿主，验证 Loader 激活、`configEditor` 配置写入、客户端 `settings.section` 注册、热禁用/恢复与卸载清理。
+
+### 发布与工程化
+
+- **`release.yml` 通道分流**：`v*` tag 先校验与 `package.json` 版本一致；正式版 `X.Y.Z` 发布 npm `latest` 并创建非 prerelease Release，`X.Y.Z-beta.N` 使用 `--tag beta` 与 `--prerelease`，其他格式直接拒绝。npm 版本或 GitHub Release 已存在时幂等跳过。
+- CI 宿主矩阵加入 `0.4.0-rc.2`，保留 `0.4.0-alpha.1` 与 `0.3.0-rc.4`；新增离线测试覆盖 `engines.dsh` 判定、tag 校验、beta/latest 分流与幂等跳过。
+
 ## 0.2.7 - 2026-12-24
 
 ### 兼容性
