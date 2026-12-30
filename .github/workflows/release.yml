@@ -28,24 +28,43 @@ jobs:
           cache: pnpm
       - name: Verify tag matches package version
         run: |
-          node -e "const v=require('./package.json').version; const tag=process.env.GITHUB_REF_NAME.replace(/^v/,''); if(v!==tag){console.error('tag '+tag+' does not match package version '+v);process.exit(1)}"
+          set -euo pipefail
+          node - <<'NODE'
+          const fs = require('node:fs')
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+          const version = pkg.version
+          const ref = process.env.GITHUB_REF_NAME ?? ''
+          const strictVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-beta\.(0|[1-9]\d*))?$/
+          if (typeof version !== 'string' || !strictVersion.test(version)) {
+            console.error(`unsupported release version ${version}; expected X.Y.Z or X.Y.Z-beta.N`)
+            process.exit(1)
+          }
+          if (!ref.startsWith('v')) {
+            console.error(`tag ${ref} must start with v`)
+            process.exit(1)
+          }
+          const tag = ref.slice(1)
+          if (tag !== version) {
+            console.error(`tag ${tag} does not match package version ${version}`)
+            process.exit(1)
+          }
+          NODE
       - name: Determine release channel
         id: channel
         run: |
+          set -euo pipefail
           node - <<'NODE' >> "$GITHUB_OUTPUT"
           const fs = require('node:fs')
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
           const version = pkg.version
-          let channel
-          if (/^\d+\.\d+\.\d+$/.test(version)) {
-            channel = 'latest'
-          } else if (/^\d+\.\d+\.\d+-beta\.\d+$/.test(version)) {
-            channel = 'beta'
-          } else {
+          const strictVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-beta\.(0|[1-9]\d*))?$/
+          if (typeof version !== 'string' || !strictVersion.test(version)) {
             console.error(`unsupported release version ${version}; expected X.Y.Z or X.Y.Z-beta.N`)
             process.exit(1)
           }
+          const channel = version.includes('-beta.') ? 'beta' : 'latest'
           console.log(`channel=${channel}`)
+          console.log(`prerelease=${channel === 'beta' ? 'true' : 'false'}`)
           console.log(`name=${pkg.name}`)
           console.log(`version=${version}`)
           NODE
@@ -85,23 +104,120 @@ jobs:
           NAME: ${{ steps.channel.outputs.name }}
           VERSION: ${{ steps.channel.outputs.version }}
         run: |
-          if npm view "$NAME@$VERSION" version >/dev/null 2>&1; then
+          set -euo pipefail
+          case "${CHANNEL:-}" in
+            latest|beta) ;;
+            *)
+              echo "unsupported release channel: '${CHANNEL:-}'" >&2
+              exit 1
+              ;;
+          esac
+          if [ -z "${NAME:-}" ] || [ -z "${VERSION:-}" ]; then
+            echo "missing package name or version from release channel step" >&2
+            exit 1
+          fi
+          npm_err=$(mktemp)
+          if view_output=$(npm view "$NAME@$VERSION" version --json 2>"$npm_err"); then
+            view_err=$(cat "$npm_err")
+            rm -f "$npm_err"
+            if ! resolved=$(printf '%s' "$view_output" | node -e 'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",()=>{try{const v=JSON.parse(s);if(typeof v!=="string"){process.exit(2)}process.stdout.write(v)}catch{process.exit(2)}})'); then
+              echo "npm view returned invalid JSON for $NAME@$VERSION; refusing to publish" >&2
+              printf '%s\n%s\n' "$view_output" "$view_err" >&2
+              exit 1
+            fi
+            if [ "$resolved" != "$VERSION" ]; then
+              echo "npm view returned version '${resolved}' for ${NAME}@${VERSION}; refusing to publish" >&2
+              exit 1
+            fi
             echo "$NAME@$VERSION already published; skipping"
-          elif [ "$CHANNEL" = "beta" ]; then
-            npm publish "$TGZ" --access public --tag beta
           else
-            npm publish "$TGZ" --access public
+            view_status=$?
+            view_err=$(cat "$npm_err")
+            rm -f "$npm_err"
+            if printf '%s\n%s' "$view_output" "$view_err" | grep -Eq '(^|[^A-Za-z0-9])E404([^0-9]|$)|HTTP 404|404 Not Found'; then
+              if [ "$CHANNEL" = "beta" ]; then
+                npm publish "$TGZ" --access public --tag beta
+              else
+                npm publish "$TGZ" --access public
+              fi
+            else
+              echo "npm view failed for $NAME@$VERSION (exit $view_status); refusing to publish" >&2
+              printf '%s\n%s\n' "$view_output" "$view_err" >&2
+              exit 1
+            fi
           fi
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TGZ: ${{ steps.pack.outputs.tgz }}
           CHANNEL: ${{ steps.channel.outputs.channel }}
+          PRERELEASE: ${{ steps.channel.outputs.prerelease }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+          set -euo pipefail
+          case "${CHANNEL:-}" in
+            latest)
+              if [ "${PRERELEASE:-}" != "false" ]; then
+                echo "release channel latest requires prerelease=false, got '${PRERELEASE:-}'" >&2
+                exit 1
+              fi
+              ;;
+            beta)
+              if [ "${PRERELEASE:-}" != "true" ]; then
+                echo "release channel beta requires prerelease=true, got '${PRERELEASE:-}'" >&2
+                exit 1
+              fi
+              ;;
+            *)
+              echo "unsupported release channel: '${CHANNEL:-}'" >&2
+              exit 1
+              ;;
+          esac
+          if [ -z "${TGZ:-}" ] || [ ! -f "$TGZ" ]; then
+            echo "release asset not found: '${TGZ:-}'" >&2
+            exit 1
+          fi
+          expected_asset=$(basename "$TGZ")
+          gh_err=$(mktemp)
+          if view_output=$(gh release view "$GITHUB_REF_NAME" --json isDraft,isPrerelease,assets 2>"$gh_err"); then
+            rm -f "$gh_err"
+            if ! printf '%s' "$view_output" | PRERELEASE="$PRERELEASE" EXPECTED_ASSET="$expected_asset" TAG="$GITHUB_REF_NAME" node -e '
+              let input = ""
+              process.stdin.on("data", (chunk) => { input += chunk }).on("end", () => {
+                let release
+                try { release = JSON.parse(input) } catch { console.error("gh release view returned invalid JSON"); process.exit(2) }
+                const tag = process.env.TAG
+                if (release.isDraft !== false) {
+                  console.error(`release ${tag} is a draft; refusing to skip`)
+                  process.exit(1)
+                }
+                const expectedPrerelease = process.env.PRERELEASE === "true"
+                if (release.isPrerelease !== expectedPrerelease) {
+                  console.error(`release ${tag} prerelease=${release.isPrerelease} does not match expected ${expectedPrerelease}; refusing to skip`)
+                  process.exit(1)
+                }
+                const assets = Array.isArray(release.assets) ? release.assets.map((asset) => asset && asset.name) : []
+                if (!assets.includes(process.env.EXPECTED_ASSET)) {
+                  console.error(`release ${tag} missing expected asset ${process.env.EXPECTED_ASSET}; refusing to skip`)
+                  process.exit(1)
+                }
+              })
+            '; then
+              exit 1
+            fi
             echo "release $GITHUB_REF_NAME already exists; skipping"
-          elif [ "$CHANNEL" = "beta" ]; then
-            gh release create "$GITHUB_REF_NAME" "$TGZ" --generate-notes --title "$GITHUB_REF_NAME" --prerelease
           else
-            gh release create "$GITHUB_REF_NAME" "$TGZ" --generate-notes --title "$GITHUB_REF_NAME"
+            view_status=$?
+            view_err=$(cat "$gh_err")
+            rm -f "$gh_err"
+            if printf '%s\n%s' "$view_output" "$view_err" | grep -Eiq 'release not found|no release found|HTTP 404|404 Not Found|status code 404'; then
+              if [ "$PRERELEASE" = "true" ]; then
+                gh release create "$GITHUB_REF_NAME" "$TGZ" --generate-notes --title "$GITHUB_REF_NAME" --prerelease
+              else
+                gh release create "$GITHUB_REF_NAME" "$TGZ" --generate-notes --title "$GITHUB_REF_NAME"
+              fi
+            else
+              echo "gh release view failed for $GITHUB_REF_NAME (exit $view_status); refusing to create release" >&2
+              printf '%s\n%s\n' "$view_output" "$view_err" >&2
+              exit 1
+            fi
           fi

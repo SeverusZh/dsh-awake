@@ -12,7 +12,7 @@
 
 ### 发布与工程化
 
-- **`release.yml` 通道分流**：`v*` tag 先校验与 `package.json` 版本一致；正式版 `X.Y.Z` 发布 npm `latest` 并创建非 prerelease Release，`X.Y.Z-beta.N` 使用 `--tag beta` 与 `--prerelease`，其他格式直接拒绝。npm 版本或 GitHub Release 已存在时幂等跳过。
+- **`release.yml` 通道分流**：`v*` tag 去掉前缀 `v` 后与 `package.json` 版本做原始字符串全等比较并严格校验 SemVer 形状，拒绝前导零与 rc 等其他格式；正式版 `X.Y.Z` 发布 npm `latest` 并创建非 prerelease Release，`X.Y.Z-beta.N` 使用 `--tag beta` 与 `--prerelease`。npm/GitHub 查询仅对明确 404 进入写入，其他错误终止；已存在发布仅在非草稿、prerelease 标记与附件匹配时幂等跳过。
 - CI 宿主矩阵加入 `0.4.0-rc.2`，保留 `0.4.0-alpha.1` 与 `0.3.0-rc.4`；新增离线测试覆盖 `engines.dsh` 判定、tag 校验、beta/latest 分流与幂等跳过。
 
 ## 0.2.7 - 2026-12-24

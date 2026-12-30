@@ -39,7 +39,7 @@
 `connection.fetch.register` 与 `session/event` 均按 0.4 实现核对可用；浏览器 Wake Lock
 补齐申请在途时的并发去重、迟到锁释放与卸载清理。测试默认使用替代电源控制。
 
-**v0.2.8-beta.0 适配 DSH 0.4.0-rc.2**：目标宿主为 npm 已发布的 `@deepseek-ai/dsh@0.4.0-rc.2`（上游 tag `dsh-v0.4.0-rc.2` `29eacede`）。本版为预发布 beta：`release.yml` 在 `v*` tag 与 `package.json` 版本一致后分流，beta 版本写入 npm `beta` 通道并创建 GitHub prerelease，正式版才进 npm `latest` 与非 prerelease Release；其他版本格式直接拒绝。`engines.dsh` 仍为 `>=0.1.7-rc.2`，兼容矩阵新增 `0.4.0-rc.2`，保留原有基线。运行时代码未改动，0.4.0-rc.2 与 0.3.0-rc.4 均完成真实隔离宿主验证。
+**v0.2.8-beta.0 适配 DSH 0.4.0-rc.2**：目标宿主为 npm 已发布的 `@deepseek-ai/dsh@0.4.0-rc.2`（上游 tag `dsh-v0.4.0-rc.2` `29eacede`）。本版为预发布 beta，通过 tag `v0.2.8-beta.0` 发布至 npm `beta` 通道并创建 GitHub prerelease；发布后可用 `dsh plugin --profile web add @seve2us/dsh-awake@beta` 或 `@seve2us/dsh-awake@0.2.8-beta.0` 安装。`release.yml` 在 `v*` tag 去掉前缀 `v` 后与 `package.json` 版本做原始字符串全等比较，并严格拒绝前导零、rc 等其他版本格式；正式版才进 npm `latest` 与非 prerelease Release。`engines.dsh` 仍为 `>=0.1.7-rc.2`，兼容矩阵新增 `0.4.0-rc.2`，保留原有基线。运行时代码未改动，0.4.0-rc.2 与 0.3.0-rc.4 均完成真实隔离宿主验证。
 
 **v0.2.4 改用新包名**：上游 `dsh-awake`（npm maintainer `htfc786`）无法由本仓库
 发布，因此 fork 从 **0.2.4** 起改用 **`@seve2us/dsh-awake`**。Cordis 条目 id、
@@ -98,6 +98,11 @@ Cordis 条目 id 仍为 `dsh-awake`，所以 profile 的 `cordis.patch.yml` 里�
 ```sh
 # 1. 安装到目标 profile（例如 web）
 dsh plugin --profile web add @seve2us/dsh-awake
+
+# 安装预发布 beta（0.2.8-beta.0 通过 v0.2.8-beta.0 tag 发布后可用）
+dsh plugin --profile web add @seve2us/dsh-awake@beta
+# 或指定精确预发布版本
+dsh plugin --profile web add @seve2us/dsh-awake@0.2.8-beta.0
 
 # 2. 把仓库根目录的 cordis.patch.yml 里的 `- insert:` 段追加到
 #    $DSH_HOME/profiles/web/cordis.patch.yml
@@ -252,8 +257,10 @@ host 半用 `connection.fetch.register` 注册这条 /api 共享通道的**精�
 - Supported DSH releases: `0.1.7-rc.2`, `0.2.1-rc.1`, `0.2.1-rc.2`, `0.2.3-alpha.3`,
   `0.3.0-rc.4`, `0.4.0-alpha.1`, and `0.4.0-rc.2` (upstream tag `dsh-v0.4.0-rc.2`,
   `29eacede`). The unreleased `0.4.0` final is not claimed.
-- `0.2.8-beta.0` is published on the npm `beta` dist-tag with a GitHub prerelease; only
-  `X.Y.Z` versions publish to npm `latest`.
+- When released from tag `v0.2.8-beta.0`, this prerelease publishes to the npm `beta`
+  dist-tag with a GitHub prerelease; only `X.Y.Z` versions publish to npm `latest`.
+  Install the beta with `dsh plugin --profile web add @seve2us/dsh-awake@beta` (or
+  `@seve2us/dsh-awake@0.2.8-beta.0`).
 - DSH 0.4.0-rc.2, 0.4.0-alpha.1 and 0.3.0-rc.4 hosts require Node `^24.22.3 || >=26.13.1`; this
   release was verified on Node `26.13.1`. The plugin's own `engines.node` remains
   `>=20` and `engines.dsh` remains `>=0.1.7-rc.2` to keep older hosts supported.
