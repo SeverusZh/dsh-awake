@@ -296,12 +296,30 @@ try {
 
   if (requestedHostDir === undefined) {
     mkdirSync(hostDir, { recursive: true })
-    writeFileSync(join(hostDir, 'package.json'), JSON.stringify({ name: 'dsh-awake-host-verify', private: true, version: '1.0.0' }, null, 2))
+    const hostManifest = { name: 'dsh-awake-host-verify', private: true, version: '1.0.0' }
+    // alpha.1 的 dsh-hmr 注入旧服务名 timer，但其 ~1.3.2-alpha.3 依赖现解析到改名为 std:timer 的 alpha.4。
+    const compatPins = dshVersion === '0.4.0-alpha.1'
+      ? { '@deepseek-ai/cordis-plugin-timer': '1.3.2-alpha.3' }
+      : {}
+    if (Object.keys(compatPins).length > 0) {
+      hostManifest.overrides = compatPins
+      summary.compatPins = compatPins
+      for (const [pkg, version] of Object.entries(compatPins)) {
+        console.error(`compat pin: ${pkg}@${version} for upstream ${dshVersion} dsh-hmr`)
+      }
+    }
+    writeFileSync(join(hostDir, 'package.json'), JSON.stringify(hostManifest, null, 2))
     run('npm', ['install', '--no-audit', '--no-fund', `@deepseek-ai/dsh@${dshVersion}`], {
       cwd: hostDir,
       timeoutMs: 900_000,
       logFile: 'install-host.log',
     })
+    for (const [pkg, version] of Object.entries(compatPins)) {
+      const pinnedManifestPath = join(hostDir, 'node_modules', ...pkg.split('/'), 'package.json')
+      assert(existsSync(pinnedManifestPath), `pinned host dependency missing: ${pkg}`)
+      const pinnedVersion = JSON.parse(readFileSync(pinnedManifestPath, 'utf8')).version
+      assert(pinnedVersion === version, `pinned host dependency ${pkg} version ${pinnedVersion} != ${version}`)
+    }
   }
 
   const hostManifestPath = join(hostDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
